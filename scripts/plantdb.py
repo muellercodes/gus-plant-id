@@ -16,6 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PHOTOS, THUMBS, DATA = ROOT / "photos", ROOT / "thumbs", ROOT / "data"
 SPECIES_F, OBS_F = DATA / "species.json", DATA / "observations.json"
 PRIVATE_F = DATA / "locations-private.json"   # gitignored: full-precision coords
+INVASIVE_F = DATA / "invasive-reference.json"
 DATA_JS = ROOT / "app" / "data.js"
 EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff", ".webp"}
 THUMB_PX = 1000
@@ -195,6 +196,61 @@ def cmd_build(args):
     print(f"Built {DATA_JS.relative_to(ROOT)} — {len(species)} species, {len(obs)} photos.")
 
 
+RANK = {"regulated": 0, "invasive": 1, "unknown": 2, "introduced": 3, "native": 4}
+
+
+def cmd_invasives(args):
+    """Survey report: non-native and regulated species, with when and where they were seen."""
+    ref = load(INVASIVE_F, {})
+    cls = ref.get("classification", {})
+    species = {s["id"]: s for s in load(SPECIES_F, [])}
+    obs = load(OBS_F, [])
+
+    # A species is "seen" in a photo if it is the subject or merely visible in it.
+    sightings = {}
+    for o in obs:
+        for sid in [o["species_id"]] + o.get("also", []):
+            sightings.setdefault(sid, []).append(o)
+
+    rows = []
+    for sid, shots in sightings.items():
+        st = cls.get(sid, {}).get("status", "unknown")
+        if st in ("native",) and not args.all:
+            continue
+        if sid == "unknown":
+            continue
+        rows.append((RANK.get(st, 9), st, sid, shots, cls.get(sid, {}).get("note", "")))
+    rows.sort(key=lambda r: (r[0], -len(r[3])))
+
+    label = {"regulated": "REGULATED (Do Not Sell list)", "invasive": "INVASIVE (not regulated)",
+             "introduced": "introduced, naturalized", "unknown": "status undetermined",
+             "native": "native"}
+    print(f"Survey report — {len(obs)} photos\n")
+    current = None
+    for _, st, sid, shots, note in rows:
+        if st != current:
+            current = st
+            print(f"\n=== {label.get(st, st).upper()} ===\n")
+        sp = species.get(sid, {})
+        print(f"  {sp.get('common', sid)}  ({sp.get('scientific','?')})")
+        if note:
+            print(f"    {note}")
+        for o in shots:
+            where = f"{o['lat']}, {o['lon']}" if o.get("lat") else "no location"
+            sec = " [background]" if o["species_id"] != sid else ""
+            print(f"      {o.get('taken','')[:16]}  {where}  {o['file'][:8]}…{sec}")
+        print()
+
+    counts = {}
+    for _, st, _, _, _ in rows:
+        counts[st] = counts.get(st, 0) + 1
+    print("Summary: " + ", ".join(f"{v} {k}" for k, v in sorted(counts.items(), key=lambda x: RANK.get(x[0], 9))))
+    reg = [r for r in rows if r[1] == "regulated"]
+    if reg:
+        print(f"\n{len(reg)} regulated species found. These are the reportable ones —")
+        print("verify each in person against the current Maine DACF list before reporting.")
+
+
 def cmd_scrub(args):
     """Strip EXIF from every thumbnail and blur every tracked coordinate.
 
@@ -324,5 +380,8 @@ if __name__ == "__main__":
     sub.add_parser("publish", help="build public/ with GPS scrubbed, ready to deploy").set_defaults(func=cmd_publish)
     sub.add_parser("scrub", help="strip EXIF from thumbnails and blur tracked coordinates").set_defaults(func=cmd_scrub)
     sub.add_parser("verify", help="check nothing tracked carries precise location data").set_defaults(func=cmd_verify)
+    inv = sub.add_parser("invasives", help="survey report: non-native species with dates and locations")
+    inv.add_argument("--all", action="store_true", help="include native species too")
+    inv.set_defaults(func=cmd_invasives)
     a = ap.parse_args()
     a.func(a)
