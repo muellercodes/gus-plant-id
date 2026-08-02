@@ -61,6 +61,8 @@
   .card:hover { transform:translateY(-2px); box-shadow:0 4px 8px rgba(0,0,0,.09),0 12px 32px rgba(0,0,0,.09); }
   .card:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .card img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; background:var(--line); }
+  .card img.secondary { opacity:.62; }
+  .card:hover img.secondary { opacity:.8; }
   .noshot { width:100%; aspect-ratio:4/3; display:flex; flex-direction:column; align-items:center;
     justify-content:center; gap:6px; background:var(--bg); border-bottom:1px solid var(--line);
     color:var(--muted); text-align:center; }
@@ -187,8 +189,12 @@
 const DB = window.PLANT_DB || {species:[], observations:[]};
 const SP = Object.fromEntries(DB.species.map(s => [s.id, s]));
 const OBS = DB.observations;
-const byS = {};
-OBS.forEach(o => (byS[o.species_id] ||= []).push(o));
+const byS = {};       // photos where this species is the main subject
+const alsoS = {};     // photos where it's visible but not the subject — still a real record of it growing there
+OBS.forEach(o => {
+  (byS[o.species_id] ||= []).push(o);
+  (o.also || []).forEach(id => (alsoS[id] ||= []).push(o));
+});
 
 const EDI = {
   edible:            {label:"Edible",          cls:"b-edible",   chip:"c-edible"},
@@ -237,7 +243,8 @@ function haystack(s) {
   return [s.common, s.scientific, s.family, s.summary, s.edibility, s.kind,
     ...(s.parts || []).flatMap(p => [p.part, p.use, p.season, p.prep]),
     ...(s.id_marks || []), ...(s.cautions || []), ...(s.lookalikes || []),
-    ...(byS[s.id] || []).map(o => o.note)].join(" ").toLowerCase();
+    ...(byS[s.id] || []).map(o => o.note),
+    ...(alsoS[s.id] || []).map(o => o.note)].join(" ").toLowerCase();
 }
 const matches = s => (!query || haystack(s).includes(query)) && (!active.size || active.has(s.edibility));
 
@@ -263,17 +270,20 @@ function render() {
 
 function cardHTML(s) {
   const shots = byS[s.id] || [];
+  const also = alsoS[s.id] || [];
+  const cover = shots[0] || also[0];   // fall back to a photo it merely appears in
   const e = badgeOf(s);
   const uses = [...new Set((s.parts || []).map(p => p.part))].slice(0, 3).join(" · ");
   return `<button class="card" data-id="${s.id}">
-    ${shots[0] ? `<img loading="lazy" src="thumbs/${esc(shots[0].file)}" alt="${esc(s.common)}">`
-               : `<div class="noshot"><span>🌿</span><small>Reference entry<br>no photo yet</small></div>`}
+    ${cover ? `<img loading="lazy" src="thumbs/${esc(cover.file)}" alt="${esc(s.common)}"${shots[0] ? "" : ' class="secondary"'}>`
+            : `<div class="noshot"><span>🌿</span><small>Reference entry<br>no photo yet</small></div>`}
     <div class="body">
       <h3>${esc(s.common)}${s.danger ? ' <span class="danger-flag">!</span>' : ""}</h3>
       <div class="sci">${esc(s.scientific)}</div>
       <div class="meta">
         <span class="badge ${e.cls}">${e.label}</span>
-        <span class="pcount">${shots.length ? `${shots.length} photo${shots.length === 1 ? "" : "s"}` : "no photo"}</span>
+        <span class="pcount">${shots.length ? `${shots.length} photo${shots.length === 1 ? "" : "s"}`
+          : also.length ? `seen in ${also.length} photo${also.length === 1 ? "" : "s"}` : "no photo"}</span>
       </div>
       ${uses ? `<div class="uses">${esc(uses)}</div>` : ""}
     </div></button>`;
@@ -289,9 +299,28 @@ function photoHTML(o) {
 }
 
 // ---- detail sheet --------------------------------------------------------
+// Photo tiles. `secondary` = this species is visible in the shot but isn't its subject,
+// so we label what the photo was actually filed under.
+function shotGrid(list, s, secondary = false) {
+  return `<div class="shots">${list.map(o => {
+    const subject = SP[o.species_id];
+    return `<figure class="shot" style="margin:0">
+      <img loading="lazy" src="thumbs/${esc(o.file)}" data-full="photos/${esc(o.file)}" alt="${esc(s.common)}">
+      <figcaption class="cap">
+        ${secondary
+          ? `<span class="conf" style="color:var(--muted)">filed under ${esc(subject ? subject.common : o.species_id)}</span><br>`
+          : `<span class="conf conf-${o.confidence}">${esc(o.confidence)} confidence</span><br>`}
+        ${esc(o.note || "")}
+        <div style="margin-top:6px;opacity:.75">${esc((o.taken || "").slice(0, 16))}${o.lat ? ` · near ${esc(o.lat)}, ${esc(o.lon)}` : ""}</div>
+      </figcaption>
+    </figure>`;
+  }).join("")}</div>`;
+}
+
 function openSheet(id) {
   const s = SP[id]; if (!s) return;
   const shots = byS[id] || [];
+  const also = alsoS[id] || [];
   const e = badgeOf(s);
   const sec = (t, inner) => inner ? `<h4 class="sec">${t}</h4>${inner}` : "";
   const ul = a => a && a.length ? `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -308,7 +337,8 @@ function openSheet(id) {
       <div>
         <h2>${esc(s.common)}</h2>
         <div class="sci">${esc(s.scientific)}</div>
-        <div class="fam">${esc(s.family)} · ${esc(s.kind)} · ${shots.length} photo${shots.length === 1 ? "" : "s"} in library</div>
+        <div class="fam">${esc(s.family)} · ${esc(s.kind)} · ${shots.length} photo${shots.length === 1 ? "" : "s"}${
+          also.length ? `, seen in ${also.length} more` : ""} in library</div>
       </div>
       <div style="display:flex;gap:10px;align-items:center">
         <span class="badge ${e.cls}">${e.label}</span>
@@ -325,18 +355,14 @@ function openSheet(id) {
       ${sec("How to know it", ul(s.id_marks))}
       ${sec("Cautions", ul(s.cautions))}
       ${sec("Lookalikes to rule out", ul(s.lookalikes))}
-      ${!shots.length ? sec("Photos", `<p style="color:var(--muted);margin:0">No photo of this one yet —
-         it's here as a reference entry, usually because it turned up in the background of another
-         photo or because it's a lookalike worth being able to rule out.</p>`) : ""}
-      ${shots.length ? sec("Photos", `<div class="shots">${shots.map(o => `
-        <figure class="shot" style="margin:0">
-          <img loading="lazy" src="thumbs/${esc(o.file)}" data-full="photos/${esc(o.file)}" alt="${esc(s.common)}">
-          <figcaption class="cap">
-            <span class="conf conf-${o.confidence}">${esc(o.confidence)} confidence</span><br>
-            ${esc(o.note || "")}
-            <div style="margin-top:6px;opacity:.75">${esc((o.taken || "").slice(0, 16))}${o.lat ? ` · near ${esc(o.lat)}, ${esc(o.lon)}` : ""}</div>
-          </figcaption>
-        </figure>`).join("")}</div>`) : ""}
+      ${shots.length ? sec("Photos", shotGrid(shots, s)) : ""}
+      ${also.length ? sec("Also seen in", `<p style="color:var(--muted);margin:0 0 12px;font-size:13.5px">
+         ${shots.length ? "Photographed as part of another subject" : "No photo of its own yet"} — but visible
+         in ${also.length === 1 ? "this shot" : "these shots"}, so ${also.length === 1 ? "it's" : "they're"}
+         still a record of where and when it was growing.</p>${shotGrid(also, s, true)}`) : ""}
+      ${!shots.length && !also.length ? sec("Photos", `<p style="color:var(--muted);margin:0">No photo of this
+         one yet — it's here as a reference entry, usually because it's a lookalike worth being able to
+         rule out.</p>`) : ""}
     </div>`;
 
   $("sheet").showModal();

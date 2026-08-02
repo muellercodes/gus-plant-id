@@ -2073,8 +2073,11 @@ window.PLANT_DB = {
    "lat": "44.88",
    "lon": "-68.69",
    "batch": "2026-08-01 Orono walk",
-   "hash": "6e1ef67383ecbfdc"
+   "hash": "6e1ef67383ecbfdc",
+   "also": [
+    "yarrow"
+   ]
   }
  ],
- "generated": "2026-08-01 23:29"
+ "generated": "2026-08-01 23:38"
 };

@@ -47,14 +47,18 @@ Write for someone standing in front of the plant. ID marks should be things they
 can check right now — leaf arrangement, stem shape, smell, what happens when you \
 tear a leaf — not range maps or microscopy. Cautions should name the specific \
 harm. Lookalikes should name what to rule out and the single feature that \
-separates them."""
+separates them.
+
+If other species from the catalogue are clearly visible in the photo but are not \
+its main subject, list their ids in `also_visible`. A plant caught in the \
+background is still a real record of it growing at that spot."""
 
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
     "required": ["matches_existing_id", "confidence", "note", "common", "scientific",
                  "family", "kind", "edibility", "danger", "summary", "parts",
-                 "id_marks", "cautions", "lookalikes"],
+                 "id_marks", "cautions", "lookalikes", "also_visible"],
     "properties": {
         "matches_existing_id": {
             "type": ["string", "null"],
@@ -92,6 +96,11 @@ SCHEMA = {
         "id_marks": {"type": "array", "items": {"type": "string"}},
         "cautions": {"type": "array", "items": {"type": "string"}},
         "lookalikes": {"type": "array", "items": {"type": "string"}},
+        "also_visible": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "ids of OTHER existing species from the catalogue that are clearly visible in this photo but are not its main subject. Only ids you are confident about; empty list if none.",
+        },
     },
 }
 
@@ -257,6 +266,9 @@ def main():
         o["species_id"] = sid
         o["confidence"] = r["confidence"]
         o["note"] = r["note"]
+        also = [x for x in r.get("also_visible", []) if x in by_id and x != sid]
+        if also:
+            o["also"] = also
         done += 1
         u = resp.usage
         print(f"  [{i}/{len(pending)}] {o['file']}: {label}  [{r['confidence']}]  "
