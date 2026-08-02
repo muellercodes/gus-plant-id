@@ -27,6 +27,8 @@ jobs:
       - name: Build public/
         run: python3 scripts/plantdb.py publish
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true   # turn Pages on automatically instead of requiring a manual Settings step
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
