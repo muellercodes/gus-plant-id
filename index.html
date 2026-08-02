@@ -61,6 +61,11 @@
   .card:hover { transform:translateY(-2px); box-shadow:0 4px 8px rgba(0,0,0,.09),0 12px 32px rgba(0,0,0,.09); }
   .card:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .card img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; background:var(--line); }
+  .noshot { width:100%; aspect-ratio:4/3; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:6px; background:var(--bg); border-bottom:1px solid var(--line);
+    color:var(--muted); text-align:center; }
+  .noshot span { font-size:26px; opacity:.5; }
+  .noshot small { font-size:11.5px; line-height:1.4; }
   .card .body { padding:12px 14px 14px; flex:1; }
   .card h3 { margin:0 0 2px; font-size:15.5px; line-height:1.3; }
   .card .sci { font-style:italic; color:var(--muted); font-size:12.5px; }
@@ -261,13 +266,14 @@ function cardHTML(s) {
   const e = badgeOf(s);
   const uses = [...new Set((s.parts || []).map(p => p.part))].slice(0, 3).join(" · ");
   return `<button class="card" data-id="${s.id}">
-    ${shots[0] ? `<img loading="lazy" src="thumbs/${esc(shots[0].file)}" alt="${esc(s.common)}">` : ""}
+    ${shots[0] ? `<img loading="lazy" src="thumbs/${esc(shots[0].file)}" alt="${esc(s.common)}">`
+               : `<div class="noshot"><span>🌿</span><small>Reference entry<br>no photo yet</small></div>`}
     <div class="body">
       <h3>${esc(s.common)}${s.danger ? ' <span class="danger-flag">!</span>' : ""}</h3>
       <div class="sci">${esc(s.scientific)}</div>
       <div class="meta">
         <span class="badge ${e.cls}">${e.label}</span>
-        <span class="pcount">${shots.length} photo${shots.length === 1 ? "" : "s"}</span>
+        <span class="pcount">${shots.length ? `${shots.length} photo${shots.length === 1 ? "" : "s"}` : "no photo"}</span>
       </div>
       ${uses ? `<div class="uses">${esc(uses)}</div>` : ""}
     </div></button>`;
@@ -319,15 +325,18 @@ function openSheet(id) {
       ${sec("How to know it", ul(s.id_marks))}
       ${sec("Cautions", ul(s.cautions))}
       ${sec("Lookalikes to rule out", ul(s.lookalikes))}
-      ${sec("Photos", `<div class="shots">${shots.map(o => `
+      ${!shots.length ? sec("Photos", `<p style="color:var(--muted);margin:0">No photo of this one yet —
+         it's here as a reference entry, usually because it turned up in the background of another
+         photo or because it's a lookalike worth being able to rule out.</p>`) : ""}
+      ${shots.length ? sec("Photos", `<div class="shots">${shots.map(o => `
         <figure class="shot" style="margin:0">
           <img loading="lazy" src="thumbs/${esc(o.file)}" data-full="photos/${esc(o.file)}" alt="${esc(s.common)}">
           <figcaption class="cap">
             <span class="conf conf-${o.confidence}">${esc(o.confidence)} confidence</span><br>
             ${esc(o.note || "")}
-            <div style="margin-top:6px;opacity:.75">${esc((o.taken || "").slice(0, 16))}${o.lat ? ` · ${(+o.lat).toFixed(4)}, ${(+o.lon).toFixed(4)}` : ""}</div>
+            <div style="margin-top:6px;opacity:.75">${esc((o.taken || "").slice(0, 16))}${o.lat ? ` · near ${esc(o.lat)}, ${esc(o.lon)}` : ""}</div>
           </figcaption>
-        </figure>`).join("")}</div>`)}
+        </figure>`).join("")}</div>`) : ""}
     </div>`;
 
   $("sheet").showModal();

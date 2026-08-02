@@ -22,14 +22,16 @@ MODEL = "claude-opus-5"
 EFFORT = "medium"
 MAX_TOKENS = 8000  # caps thinking + response together on Opus 5
 
+DEFAULT_REGION = "the northeastern United States"
+
 SYSTEM = """\
-You identify plants and fungi from photographs for a family foraging field guide \
-used by an adult and a child in Maine, USA.
+You identify plants and fungi from photographs for a foraging field guide covering \
+{region}. Readers include beginners and children.
 
 Two rules govern everything you write:
 
-1. Be honest about uncertainty. A wrong "edible" verdict in a guide a child reads \
-is the only outcome that actually matters. If the photo does not show enough to \
+1. Be honest about uncertainty. A wrong "edible" verdict in a guide a beginner \
+trusts is the only outcome that actually matters. If the photo does not show enough to \
 identify the organism — no flowers, no fruit, a habitat shot, a mushroom \
 photographed only from above — say so and return kind "other" with edibility \
 "unknown". Guessing is worse than declining.
@@ -123,7 +125,7 @@ def describe(obs):
         except ValueError:
             bits.append(f"Photographed {d}")
     if obs.get("lat"):
-        bits.append(f"at {float(obs['lat']):.4f}, {float(obs['lon']):.4f}")
+        bits.append(f"near {obs['lat']}, {obs['lon']} (approximate)")
     if obs.get("batch"):
         bits.append(f"from the batch '{obs['batch']}'")
     return ". ".join(bits) + "." if bits else "No capture metadata available."
@@ -136,6 +138,8 @@ def main():
                     help="also retry photos a human already looked at and left unknown")
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--effort", default=EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
+    ap.add_argument("--region", default=os.environ.get("PLANT_REGION", DEFAULT_REGION),
+                    help=f"where these photos were taken, e.g. 'the Pacific Northwest' (default: {DEFAULT_REGION})")
     args = ap.parse_args()
 
     try:
@@ -166,7 +170,8 @@ def main():
         f"- {s['id']}: {s['common']} ({s['scientific']})" for s in species if s["id"] != "unknown"
     )
 
-    print(f"Identifying {len(pending)} photo(s) with {args.model} at effort={args.effort}.\n")
+    print(f"Identifying {len(pending)} photo(s) with {args.model} at effort={args.effort}.")
+    print(f"Region: {args.region}\n")
     done = failed = 0
     for i, o in enumerate(pending, 1):
         thumb = THUMBS / o["file"]
@@ -186,7 +191,7 @@ def main():
             resp = client.messages.create(
                 model=args.model,
                 max_tokens=MAX_TOKENS,
-                system=SYSTEM,
+                system=SYSTEM.format(region=args.region),
                 output_config={
                     "effort": args.effort,
                     "format": {"type": "json_schema", "schema": SCHEMA},
