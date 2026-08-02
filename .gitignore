@@ -1,0 +1,9 @@
+# Full-resolution originals stay local — only web-sized thumbnails are published
+photos/
+.venv/
+public/
+.DS_Store
+logs/*.log
+.env
+data/locations-private.json
+data/exif.json
